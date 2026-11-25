@@ -10,7 +10,13 @@ class Category(models.Model):
 
     def save(self, *args, **kwargs):
         if not self.slug:
-            self.slug = slugify(self.name)
+            base_slug = slugify(self.name)[:90] or "category"
+            candidate = base_slug
+            counter = 1
+            while Category.objects.filter(slug=candidate).exclude(pk=self.pk).exists():
+                candidate = f"{base_slug[:80]}-{counter}"
+                counter += 1
+            self.slug = candidate
         super().save(*args, **kwargs)
 
     def __str__(self):
@@ -22,7 +28,13 @@ class Brand(models.Model):
 
     def save(self, *args, **kwargs):
         if not self.slug:
-            self.slug = slugify(self.name)
+            base_slug = slugify(self.name)[:90] or "brand"
+            candidate = base_slug
+            counter = 1
+            while Brand.objects.filter(slug=candidate).exclude(pk=self.pk).exists():
+                candidate = f"{base_slug[:80]}-{counter}"
+                counter += 1
+            self.slug = candidate
         super().save(*args, **kwargs)
 
     def __str__(self):
@@ -45,7 +57,13 @@ class Product(models.Model):
 
     def save(self, *args, **kwargs):
         if not self.slug:
-            self.slug = slugify(f"{self.brand.name} {self.name}")
+            base_slug = slugify(f"{self.brand.name} {self.name}")[:240] or "product"
+            candidate = base_slug
+            counter = 1
+            while Product.objects.filter(slug=candidate).exclude(pk=self.pk).exists():
+                candidate = f"{base_slug[:230]}-{counter}"
+                counter += 1
+            self.slug = candidate
         super().save(*args, **kwargs)
 
     def __str__(self):
