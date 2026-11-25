@@ -11,6 +11,15 @@ class SellerProductCreateView(generics.CreateAPIView):
     serializer_class = SellerProductCreateSerializer
     permission_classes = [IsSeller]
 
+from rest_framework.pagination import PageNumberPagination
+
+
+class CatalogPagination(PageNumberPagination):
+    page_size = 24
+    page_size_query_param = 'page_size'
+    max_page_size = 100
+
+
 class ProductViewSet(viewsets.ReadOnlyModelViewSet):
     """
     Retrieves the list of active products. 
@@ -18,15 +27,26 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
     and 'retrieve' (GET /products/{id}/) actions.
     """
     serializer_class = ProductSerializer
+    pagination_class = CatalogPagination
 
     def get_queryset(self):
         # Acceptance Criteria: Only return products where is_active=True
         # select_related & prefetch_related prevent the "N+1 query problem" 
         # by joining the database tables efficiently in a single query.
-        return Product.objects.filter(is_active=True)\
+        qs = Product.objects.filter(is_active=True)\
             .select_related('category', 'brand')\
             .prefetch_related('variants', 'images')\
             .order_by('-created_at')
+
+        cat = self.request.query_params.get('category')
+        if cat:
+            qs = qs.filter(category__name__iexact=cat)
+
+        brand = self.request.query_params.get('brand')
+        if brand:
+            qs = qs.filter(brand__name__iexact=brand)
+
+        return qs
 
 
 
