@@ -1,8 +1,8 @@
-// apps/web/src/app/login/page.tsx
 "use client";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { loginUser, registerUser } from "@/lib/api";
 
 export default function AuthPage() {
@@ -13,10 +13,12 @@ export default function AuthPage() {
   const [firstName, setFirstName] = useState("");
   const [phone, setPhone] = useState("");
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    setLoading(true);
     try {
       if (isRegister) {
         await registerUser({ email, password, first_name: firstName, phone_number: phone });
@@ -25,67 +27,202 @@ export default function AuthPage() {
       router.push("/");
     } catch (err: any) {
       setError(err.message || "Authentication failed");
+    } finally {
+      setLoading(false);
     }
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-zinc-50 px-4">
-      <div className="w-full max-w-md rounded-2xl border border-zinc-200 bg-white p-8 shadow-sm">
-        <h1 className="text-2xl font-bold text-zinc-900">
-          {isRegister ? "Create buyit Account" : "Sign in to buyit"}
-        </h1>
-        {error && <p className="mt-3 rounded-lg bg-red-50 p-3 text-xs text-red-600">{error}</p>}
+    <main className="flex min-h-screen">
+      {/* Left — Branding Panel */}
+      <div
+        className="hidden lg:flex lg:w-1/2 flex-col justify-between p-12 gradient-bg relative overflow-hidden"
+      >
+        {/* Decorative circles */}
+        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+          <div className="absolute -top-20 -left-20 h-80 w-80 rounded-full bg-white/10" />
+          <div className="absolute -bottom-10 -right-10 h-64 w-64 rounded-full bg-white/5" />
+          <div className="absolute top-1/2 left-1/3 h-40 w-40 rounded-full bg-white/5" />
+        </div>
 
-        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-          {isRegister && (
-            <>
-              <input
-                type="text"
-                placeholder="First Name"
-                value={firstName}
-                onChange={(e) => setFirstName(e.target.value)}
-                required
-                className="w-full rounded-lg border border-zinc-300 px-3.5 py-2.5 text-sm"
-              />
-              <input
-                type="text"
-                placeholder="Phone Number (e.g., 98XXXXXXXX)"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                className="w-full rounded-lg border border-zinc-300 px-3.5 py-2.5 text-sm"
-              />
-            </>
+        <div className="relative">
+          <Link href="/" className="flex items-center gap-2">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/20 text-white font-bold">
+              B
+            </div>
+            <span className="text-2xl font-bold text-white">
+              buyit<span className="opacity-60">.np</span>
+            </span>
+          </Link>
+        </div>
+
+        <div className="relative">
+          <h2 className="text-4xl font-extrabold leading-tight text-white">
+            Nepal&apos;s premium
+            <br />
+            electronics store
+          </h2>
+          <p className="mt-4 max-w-md text-base leading-relaxed text-white/70">
+            Genuine products, competitive prices, and fast delivery across Nepal. Join thousands of happy customers.
+          </p>
+
+          <div className="mt-10 flex items-center gap-6">
+            {[
+              { value: "5K+", label: "Products" },
+              { value: "10K+", label: "Customers" },
+              { value: "4.8★", label: "Rating" },
+            ].map((stat) => (
+              <div key={stat.label}>
+                <p className="text-2xl font-extrabold text-white">{stat.value}</p>
+                <p className="text-sm text-white/60">{stat.label}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <p className="relative text-xs text-white/40">
+          © {new Date().getFullYear()} BuyIt Nepal
+        </p>
+      </div>
+
+      {/* Right — Form */}
+      <div className="flex flex-1 items-center justify-center px-6 py-12" style={{ background: "var(--surface-secondary)" }}>
+        <div className="w-full max-w-md animate-fade-in-up">
+          {/* Mobile logo */}
+          <div className="mb-8 lg:hidden">
+            <Link href="/" className="flex items-center gap-2">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl gradient-bg text-white font-bold text-sm">
+                B
+              </div>
+              <span className="text-xl font-bold" style={{ color: "var(--text-primary)" }}>
+                buy<span className="gradient-text">it</span>
+                <span className="text-xs font-medium ml-0.5" style={{ color: "var(--text-tertiary)" }}>.np</span>
+              </span>
+            </Link>
+          </div>
+
+          <h1 className="text-2xl font-extrabold" style={{ color: "var(--text-primary)" }}>
+            {isRegister ? "Create your account" : "Welcome back"}
+          </h1>
+          <p className="mt-2 text-sm" style={{ color: "var(--text-secondary)" }}>
+            {isRegister ? "Join BuyIt to start shopping" : "Sign in to your BuyIt account"}
+          </p>
+
+          {error && (
+            <div
+              className="mt-4 flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-medium animate-scale-in"
+              style={{ background: "#fef2f2", color: "#dc2626", border: "1px solid #fecaca" }}
+            >
+              <svg className="h-4 w-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z" />
+              </svg>
+              {error}
+            </div>
           )}
-          <input
-            type="email"
-            placeholder="Email address"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-            className="w-full rounded-lg border border-zinc-300 px-3.5 py-2.5 text-sm"
-          />
-          <input
-            type="password"
-            placeholder="Password (min 8 chars)"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-            className="w-full rounded-lg border border-zinc-300 px-3.5 py-2.5 text-sm"
-          />
-          <button
-            type="submit"
-            className="w-full rounded-lg bg-zinc-900 py-2.5 text-sm font-semibold text-white hover:bg-zinc-800"
-          >
-            {isRegister ? "Register & Continue" : "Sign In"}
-          </button>
-        </form>
 
-        <button
-          onClick={() => setIsRegister(!isRegister)}
-          className="mt-4 w-full text-center text-xs text-zinc-600 hover:underline"
-        >
-          {isRegister ? "Already have an account? Sign in" : "New customer? Create an account"}
-        </button>
+          <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+            {isRegister && (
+              <>
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
+                    Full Name
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g., Ram Sharma"
+                    value={firstName}
+                    onChange={(e) => setFirstName(e.target.value)}
+                    required
+                    className="w-full rounded-xl border px-4 py-3 text-sm outline-none transition-colors"
+                    style={{ borderColor: "var(--border-default)", background: "var(--surface-primary)" }}
+                    onFocus={(e) => (e.target.style.borderColor = "var(--brand-500)")}
+                    onBlur={(e) => (e.target.style.borderColor = "var(--border-default)")}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
+                    Phone Number
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="98XXXXXXXX"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    className="w-full rounded-xl border px-4 py-3 text-sm outline-none transition-colors"
+                    style={{ borderColor: "var(--border-default)", background: "var(--surface-primary)" }}
+                    onFocus={(e) => (e.target.style.borderColor = "var(--brand-500)")}
+                    onBlur={(e) => (e.target.style.borderColor = "var(--border-default)")}
+                  />
+                </div>
+              </>
+            )}
+
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
+                Email Address
+              </label>
+              <input
+                type="email"
+                placeholder="you@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+                className="w-full rounded-xl border px-4 py-3 text-sm outline-none transition-colors"
+                style={{ borderColor: "var(--border-default)", background: "var(--surface-primary)" }}
+                onFocus={(e) => (e.target.style.borderColor = "var(--brand-500)")}
+                onBlur={(e) => (e.target.style.borderColor = "var(--border-default)")}
+              />
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
+                Password
+              </label>
+              <input
+                type="password"
+                placeholder="Min 8 characters"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                className="w-full rounded-xl border px-4 py-3 text-sm outline-none transition-colors"
+                style={{ borderColor: "var(--border-default)", background: "var(--surface-primary)" }}
+                onFocus={(e) => (e.target.style.borderColor = "var(--brand-500)")}
+                onBlur={(e) => (e.target.style.borderColor = "var(--border-default)")}
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full flex items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-bold text-white shadow-lg transition-all hover:shadow-xl active:scale-[0.98] disabled:opacity-60"
+              style={{ background: "var(--brand-600)" }}
+            >
+              {loading ? (
+                <>
+                  <svg className="h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                  </svg>
+                  Processing...
+                </>
+              ) : isRegister ? (
+                "Create Account"
+              ) : (
+                "Sign In"
+              )}
+            </button>
+          </form>
+
+          <div className="mt-6 text-center">
+            <button
+              onClick={() => { setIsRegister(!isRegister); setError(""); }}
+              className="text-sm font-medium transition-colors hover:underline"
+              style={{ color: "var(--brand-600)" }}
+            >
+              {isRegister ? "Already have an account? Sign in" : "New customer? Create an account"}
+            </button>
+          </div>
+        </div>
       </div>
     </main>
   );
