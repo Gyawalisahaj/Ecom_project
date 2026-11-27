@@ -1,8 +1,9 @@
 # catalog/views.py
 from rest_framework import viewsets
-from .models import Product
-from .serializers import ProductSerializer
-from rest_framework import generics
+from .models import Product, ProductReview
+from .serializers import ProductSerializer, ProductReviewSerializer
+from rest_framework import generics, permissions
+from rest_framework.response import Response
 from accounts.permissions import IsSeller
 from .serializers import SellerProductCreateSerializer
 
@@ -35,7 +36,7 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
         # by joining the database tables efficiently in a single query.
         qs = Product.objects.filter(is_active=True)\
             .select_related('category', 'brand')\
-            .prefetch_related('variants', 'images')\
+            .prefetch_related('variants', 'images', 'reviews__user')\
             .order_by('-created_at')
 
         cat = self.request.query_params.get('category')
@@ -61,3 +62,20 @@ class SellerProductDetailView(generics.RetrieveUpdateDestroyAPIView):
     queryset = Product.objects.all()
     serializer_class = SellerProductCreateSerializer
     permission_classes = [IsSeller]
+
+
+class ProductReviewListCreateView(generics.ListCreateAPIView):
+    serializer_class = ProductReviewSerializer
+
+    def get_permissions(self):
+        if self.request.method == 'POST':
+            return [permissions.IsAuthenticated()]
+        return [permissions.AllowAny()]
+
+    def get_queryset(self):
+        product_id = self.kwargs.get('product_id')
+        return ProductReview.objects.filter(product_id=product_id).select_related('user')
+
+    def perform_create(self, serializer):
+        product_id = self.kwargs.get('product_id')
+        serializer.save(user=self.request.user, product_id=product_id)
