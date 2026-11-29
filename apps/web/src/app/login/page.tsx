@@ -21,10 +21,17 @@ export default function AuthPage() {
     setLoading(true);
     try {
       if (isRegister) {
-        await registerUser({ email, password, first_name: firstName, phone_number: phone });
+        await registerUser({
+          email,
+          password,
+          first_name: firstName,
+          phone_number: phone,
+          is_seller: false,
+          seller_agreed: false,
+        });
       }
       await loginUser(email, password);
-      router.push("/");
+      window.location.href = "/";
     } catch (err: any) {
       setError(err.message || "Authentication failed");
     } finally {
@@ -33,10 +40,10 @@ export default function AuthPage() {
   }
 
   return (
-    <main className="flex min-h-screen">
+    <main className="flex min-h-screen" style={{ background: "var(--surface-secondary)" }}>
       {/* Left — Branding Panel */}
       <div
-        className="hidden lg:flex lg:w-1/2 flex-col justify-between p-12 gradient-bg relative overflow-hidden"
+        className="hidden lg:flex lg:w-1/2 flex-col justify-between p-12 gradient-bg relative overflow-hidden text-white"
       >
         {/* Decorative circles */}
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -60,33 +67,33 @@ export default function AuthPage() {
           <h2 className="text-4xl font-extrabold leading-tight text-white">
             Nepal&apos;s premium
             <br />
-            electronics store
+            electronics marketplace
           </h2>
-          <p className="mt-4 max-w-md text-base leading-relaxed text-white/70">
-            Genuine products, competitive prices, and fast delivery across Nepal. Join thousands of happy customers.
+          <p className="mt-4 max-w-md text-base leading-relaxed text-white/80">
+            Buy authentic electronics or sell directly to thousands of tech enthusiasts across Nepal.
           </p>
 
-          <div className="mt-10 flex items-center gap-6">
+          <div className="mt-10 grid grid-cols-3 gap-6">
             {[
-              { value: "5K+", label: "Products" },
-              { value: "10K+", label: "Customers" },
-              { value: "4.8★", label: "Rating" },
+              { value: "700+", label: "Products" },
+              { value: "5% Fee", label: "Lowest in Nepal" },
+              { value: "24/7", label: "Instant Switch" },
             ].map((stat) => (
               <div key={stat.label}>
                 <p className="text-2xl font-extrabold text-white">{stat.value}</p>
-                <p className="text-sm text-white/60">{stat.label}</p>
+                <p className="text-sm text-white/70">{stat.label}</p>
               </div>
             ))}
           </div>
         </div>
 
-        <p className="relative text-xs text-white/40">
-          © {new Date().getFullYear()} BuyIt Nepal
+        <p className="relative text-xs text-white/50">
+          © {new Date().getFullYear()} BuyIt Nepal • Buyer & Seller Ecosystem
         </p>
       </div>
 
       {/* Right — Form */}
-      <div className="flex flex-1 items-center justify-center px-6 py-12" style={{ background: "var(--surface-secondary)" }}>
+      <div className="flex flex-1 items-center justify-center px-6 py-12">
         <div className="w-full max-w-md animate-fade-in-up">
           {/* Mobile logo */}
           <div className="mb-8 lg:hidden">
@@ -105,18 +112,20 @@ export default function AuthPage() {
             {isRegister ? "Create your account" : "Welcome back"}
           </h1>
           <p className="mt-2 text-sm" style={{ color: "var(--text-secondary)" }}>
-            {isRegister ? "Join BuyIt to start shopping" : "Sign in to your BuyIt account"}
+            {isRegister
+              ? "Create a Buyer account to start shopping"
+              : "Sign in to manage your shopping and orders"}
           </p>
 
           {error && (
             <div
               className="mt-4 flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-medium animate-scale-in"
-              style={{ background: "#fef2f2", color: "#dc2626", border: "1px solid #fecaca" }}
+              style={{ background: "rgba(239, 68, 68, 0.1)", color: "#ef4444", border: "1px solid rgba(239, 68, 68, 0.2)" }}
             >
               <svg className="h-4 w-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z" />
               </svg>
-              {error}
+              <span>{error}</span>
             </div>
           )}
 
@@ -134,9 +143,11 @@ export default function AuthPage() {
                     onChange={(e) => setFirstName(e.target.value)}
                     required
                     className="w-full rounded-xl border px-4 py-3 text-sm outline-none transition-colors"
-                    style={{ borderColor: "var(--border-default)", background: "var(--surface-primary)" }}
-                    onFocus={(e) => (e.target.style.borderColor = "var(--brand-500)")}
-                    onBlur={(e) => (e.target.style.borderColor = "var(--border-default)")}
+                    style={{
+                      borderColor: "var(--border-default)",
+                      background: "var(--surface-primary)",
+                      color: "var(--text-primary)",
+                    }}
                   />
                 </div>
                 <div>
@@ -149,9 +160,11 @@ export default function AuthPage() {
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     className="w-full rounded-xl border px-4 py-3 text-sm outline-none transition-colors"
-                    style={{ borderColor: "var(--border-default)", background: "var(--surface-primary)" }}
-                    onFocus={(e) => (e.target.style.borderColor = "var(--brand-500)")}
-                    onBlur={(e) => (e.target.style.borderColor = "var(--border-default)")}
+                    style={{
+                      borderColor: "var(--border-default)",
+                      background: "var(--surface-primary)",
+                      color: "var(--text-primary)",
+                    }}
                   />
                 </div>
               </>
@@ -168,9 +181,11 @@ export default function AuthPage() {
                 onChange={(e) => setEmail(e.target.value)}
                 required
                 className="w-full rounded-xl border px-4 py-3 text-sm outline-none transition-colors"
-                style={{ borderColor: "var(--border-default)", background: "var(--surface-primary)" }}
-                onFocus={(e) => (e.target.style.borderColor = "var(--brand-500)")}
-                onBlur={(e) => (e.target.style.borderColor = "var(--border-default)")}
+                style={{
+                  borderColor: "var(--border-default)",
+                  background: "var(--surface-primary)",
+                  color: "var(--text-primary)",
+                }}
               />
             </div>
 
@@ -185,16 +200,18 @@ export default function AuthPage() {
                 onChange={(e) => setPassword(e.target.value)}
                 required
                 className="w-full rounded-xl border px-4 py-3 text-sm outline-none transition-colors"
-                style={{ borderColor: "var(--border-default)", background: "var(--surface-primary)" }}
-                onFocus={(e) => (e.target.style.borderColor = "var(--brand-500)")}
-                onBlur={(e) => (e.target.style.borderColor = "var(--border-default)")}
+                style={{
+                  borderColor: "var(--border-default)",
+                  background: "var(--surface-primary)",
+                  color: "var(--text-primary)",
+                }}
               />
             </div>
 
             <button
               type="submit"
               disabled={loading}
-              className="w-full flex items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-bold text-white shadow-lg transition-all hover:shadow-xl active:scale-[0.98] disabled:opacity-60"
+              className="w-full flex items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-bold text-white shadow-lg transition-all hover:shadow-xl active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed"
               style={{ background: "var(--brand-600)" }}
             >
               {loading ? (
@@ -206,7 +223,7 @@ export default function AuthPage() {
                   Processing...
                 </>
               ) : isRegister ? (
-                "Create Account"
+                "Create Account (Buyer)"
               ) : (
                 "Sign In"
               )}
