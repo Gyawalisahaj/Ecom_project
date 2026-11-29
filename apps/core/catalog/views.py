@@ -1,4 +1,5 @@
 # catalog/views.py
+from django.http import Http404
 from rest_framework import viewsets
 from .models import Product, ProductReview
 from .serializers import ProductSerializer, ProductReviewSerializer
@@ -48,6 +49,26 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
             qs = qs.filter(brand__name__iexact=brand)
 
         return qs
+
+    def get_object(self):
+        queryset = self.filter_queryset(self.get_queryset())
+        lookup = str(self.kwargs.get(self.lookup_field, "")).strip()
+        name_param = (self.request.query_params.get("name") or "").strip()
+
+        obj = None
+        if lookup.isdigit():
+            obj = queryset.filter(pk=int(lookup)).first()
+        if not obj and lookup:
+            obj = queryset.filter(slug=lookup).first()
+        if not obj and name_param:
+            obj = queryset.filter(name__iexact=name_param).first() or queryset.filter(name__icontains=name_param).first()
+        if not obj and lookup and not lookup.isdigit():
+            obj = queryset.filter(name__icontains=lookup).first()
+
+        if not obj:
+            raise Http404("Product not found")
+        self.check_object_permissions(self.request, obj)
+        return obj
 
 
 
