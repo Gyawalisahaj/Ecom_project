@@ -3,8 +3,9 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Product, ProductVariant } from "@/types/catalog";
-import { addToCart, getProductById, getRecommendations, logProductInteraction, RecommendedProduct } from "@/lib/api";
+import { Product, ProductReview, ProductVariant } from "@/types/catalog";
+import { addToCart, getProductById, getProductReviews, submitProductReview, getRecommendations, logProductInteraction, searchProducts, RecommendedProduct } from "@/lib/api";
+import { CheckoutModal } from "./CheckoutModal";
 
 function formatPrice(price: string | number): string {
   return `NPR ${Number(price).toLocaleString("en-NP")}`;
@@ -45,9 +46,11 @@ function TruckIcon() {
 export function ProductDetailClient({
   product: initialProduct = null,
   productId,
+  productName,
 }: {
   product?: Product | null;
   productId?: string | number;
+  productName?: string;
 }) {
   const router = useRouter();
   const [product, setProduct] = useState<Product | null>(initialProduct);
@@ -59,12 +62,24 @@ export function ProductDetailClient({
   const [added, setAdded] = useState(false);
   const [selectedImage, setSelectedImage] = useState(0);
   const [recommendations, setRecommendations] = useState<RecommendedProduct[]>([]);
+  const [showBuyModal, setShowBuyModal] = useState(false);
+  const [activeInfoTab, setActiveInfoTab] = useState<"specs" | "description">("specs");
+  const [descExpanded, setDescExpanded] = useState(false);
+
+  // Reviews state
+  const [reviews, setReviews] = useState<ProductReview[]>([]);
+  const [reviewRating, setReviewRating] = useState<number>(5);
+  const [reviewTitle, setReviewTitle] = useState("");
+  const [reviewComment, setReviewComment] = useState("");
+  const [submittingReview, setSubmittingReview] = useState(false);
+  const [reviewError, setReviewError] = useState("");
+  const [reviewSuccess, setReviewSuccess] = useState("");
 
   // Fetch product on client side if initialProduct is null
   useEffect(() => {
     if (!product && productId) {
       setLoadingProduct(true);
-      getProductById(productId)
+      getProductById(productId, productName)
         .then((data) => {
           if (data) {
             setProduct(data);
@@ -73,22 +88,87 @@ export function ProductDetailClient({
             if (primIdx >= 0) setSelectedImage(primIdx);
           }
         })
-        .catch((err) => {
+        .catch(async (err) => {
+          // Fallback to search index if productId is a search/recommendation hash
+          try {
+            const searchRes = await searchProducts(productName || String(productId), 1);
+            const hit = searchRes?.hits?.[0];
+            if (hit) {
+              const fallbackProduct: Product = {
+                id: Number(hit.id) || 0,
+                name: hit.name,
+                slug: hit.slug || String(hit.id),
+                category: { id: 0, name: hit.category || "Electronics", slug: "electronics" },
+                brand: { id: 0, name: hit.brand || "BuyIt", slug: "buyit" },
+                description: hit.description || "",
+                base_price: String(hit.base_price || 0),
+                specifications: hit.specifications || {},
+                variants: [],
+                images: hit.thumbnail
+                  ? [{ id: "1", url: hit.thumbnail, alt_text: hit.name, is_primary: true, display_order: 0 }]
+                  : [],
+                created_at: new Date().toISOString(),
+              };
+              setProduct(fallbackProduct);
+              return;
+            }
+          } catch {}
           console.error("Error loading product:", err);
         })
         .finally(() => setLoadingProduct(false));
     }
-  }, [productId]); // only depend on productId
+  }, [productId, productName]); // depend on productId & productName
 
-  // Load recommendations when product is available
+  // Load recommendations & reviews when product is available
   useEffect(() => {
-    if (product?.name) {
+    if (product?.name && product?.id) {
       getRecommendations(product.name, 4)
         .then(setRecommendations)
         .catch(() => {});
       logProductInteraction(String(product.id), "view").catch(() => {});
+
+      if (product.reviews && product.reviews.length > 0) {
+        setReviews(product.reviews);
+      } else {
+        getProductReviews(product.id)
+          .then((data) => {
+            if (Array.isArray(data)) setReviews(data);
+          })
+          .catch(() => {});
+      }
     }
   }, [product?.id, product?.name]);
+
+  async function handleReviewSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!product?.id) return;
+    if (!reviewComment.trim()) {
+      setReviewError("Please enter your comment or review text.");
+      return;
+    }
+
+    setSubmittingReview(true);
+    setReviewError("");
+    setReviewSuccess("");
+
+    try {
+      const newReview = await submitProductReview(
+        product.id,
+        reviewRating,
+        reviewTitle,
+        reviewComment
+      );
+      setReviews((prev) => [newReview, ...prev]);
+      setReviewSuccess("Thank you! Your verified review has been published.");
+      setReviewTitle("");
+      setReviewComment("");
+      setReviewRating(5);
+    } catch (err: any) {
+      setReviewError(err.message || "Failed to submit review. Please ensure you are logged in.");
+    } finally {
+      setSubmittingReview(false);
+    }
+  }
 
   const images = product?.images || [];
   const activeImageUrl = images[selectedImage]?.url || images[0]?.url;
@@ -301,12 +381,25 @@ export function ProductDetailClient({
             </div>
           )}
 
-          {/* Add to Cart Actions */}
-          <div className="mt-8 flex gap-3">
+          {/* Buy Now & Add to Cart Actions (Daraz Nepal style) */}
+          <div className="mt-8 flex flex-col sm:flex-row gap-3">
+            {/* Direct Buy Now button */}
+            <button
+              onClick={() => setShowBuyModal(true)}
+              disabled={!selectedVariant || (selectedVariant?.stock_quantity ?? 0) < 1}
+              className="flex-1 flex items-center justify-center gap-2 rounded-2xl py-4 text-base font-bold text-white shadow-lg transition-all duration-200 hover:shadow-xl active:scale-[0.98] disabled:opacity-50"
+              style={{
+                background: "linear-gradient(135deg, #f85606 0%, #e04800 100%)", // Daraz vibrant orange
+              }}
+            >
+              <span>⚡ Buy Now</span>
+            </button>
+
+            {/* Add to Cart button */}
             <button
               onClick={handleAdd}
               disabled={!selectedVariant || (selectedVariant?.stock_quantity ?? 0) < 1 || loading}
-              className="flex-1 flex items-center justify-center gap-2 rounded-xl py-4 text-sm font-bold text-white shadow-lg transition-all duration-200 hover:shadow-xl active:scale-[0.98] disabled:opacity-50 disabled:shadow-none"
+              className="flex-1 flex items-center justify-center gap-2 rounded-2xl py-4 text-sm font-bold text-white shadow-lg transition-all duration-200 hover:shadow-xl active:scale-[0.98] disabled:opacity-50 disabled:shadow-none"
               style={{ background: added ? "var(--accent-success)" : "var(--brand-600)" }}
             >
               {loading ? (
@@ -323,82 +416,346 @@ export function ProductDetailClient({
                   Added to Cart!
                 </>
               ) : (
-                "Add to Cart"
+                "🛒 Add to Cart"
               )}
             </button>
+
+            {/* View Cart link */}
             <Link
               href="/cart"
-              className="flex items-center justify-center rounded-xl border px-6 py-4 text-sm font-semibold transition-all hover:shadow-md"
+              className="flex items-center justify-center rounded-2xl border px-5 py-4 text-sm font-semibold transition-all hover:bg-slate-50 hover:shadow-sm"
               style={{ borderColor: "var(--border-default)", color: "var(--text-primary)" }}
             >
-              View Cart
+              Cart
             </Link>
           </div>
-
-          {/* Description */}
-          {product.description && (
-            <div className="mt-8">
-              <h3 className="mb-2 text-sm font-bold" style={{ color: "var(--text-primary)" }}>
-                Product Description
-              </h3>
-              <p className="text-sm leading-relaxed whitespace-pre-line" style={{ color: "var(--text-secondary)" }}>
-                {product.description}
-              </p>
-            </div>
-          )}
-
-          {/* Technical Specifications */}
-          {Object.keys(specs).length > 0 && (
-            <div className="mt-10">
-              <h3 className="mb-4 text-sm font-bold" style={{ color: "var(--text-primary)" }}>
-                Technical Specifications
-              </h3>
-              <dl
-                className="divide-y overflow-hidden rounded-xl border"
-                style={{ borderColor: "var(--border-default)", background: "var(--surface-primary)" }}
-              >
-                {Object.entries(specs).map(([key, val], i) => (
-                  <div
-                    key={key}
-                    className="grid grid-cols-3 px-4 py-3 text-sm"
-                    style={{ background: i % 2 === 0 ? "var(--surface-primary)" : "var(--surface-secondary)" }}
-                  >
-                    <dt className="font-semibold uppercase" style={{ color: "var(--text-tertiary)", fontSize: "0.75rem" }}>
-                      {key}
-                    </dt>
-                    <dd className="col-span-2 font-medium" style={{ color: "var(--text-primary)" }}>{String(val)}</dd>
-                  </div>
-                ))}
-              </dl>
-            </div>
-          )}
         </div>
       </div>
 
-      {/* Recommendations Carousel */}
+      {/* Compact Tabbed Description & Technical Specifications */}
+      {(product.description || Object.keys(specs).length > 0) && (() => {
+        const hasSpecs = Object.keys(specs).length > 0;
+        const hasDesc = Boolean(product.description);
+        const currentTab =
+          activeInfoTab === "specs" && hasSpecs
+            ? "specs"
+            : activeInfoTab === "description" && hasDesc
+            ? "description"
+            : hasSpecs
+            ? "specs"
+            : "description";
+
+        return (
+          <section
+            className="mt-8 rounded-2xl border shadow-sm overflow-hidden"
+            style={{
+              background: "var(--surface-primary)",
+              borderColor: "var(--border-default)",
+            }}
+          >
+            {/* Compact Tab Header */}
+            <div
+              className="flex items-center gap-1 border-b px-4 pt-3"
+              style={{ borderColor: "var(--border-default)", background: "var(--surface-secondary)" }}
+            >
+              {hasSpecs && (
+                <button
+                  type="button"
+                  onClick={() => setActiveInfoTab("specs")}
+                  className={`px-4 py-2.5 text-xs font-bold border-b-2 transition-colors ${
+                    currentTab === "specs"
+                      ? "border-indigo-600 text-indigo-600 dark:text-indigo-400"
+                      : "border-transparent hover:text-indigo-500"
+                  }`}
+                  style={{ color: currentTab === "specs" ? undefined : "var(--text-secondary)" }}
+                >
+                  Technical Specifications ({Object.keys(specs).length})
+                </button>
+              )}
+              {hasDesc && (
+                <button
+                  type="button"
+                  onClick={() => setActiveInfoTab("description")}
+                  className={`px-4 py-2.5 text-xs font-bold border-b-2 transition-colors ${
+                    currentTab === "description"
+                      ? "border-indigo-600 text-indigo-600 dark:text-indigo-400"
+                      : "border-transparent hover:text-indigo-500"
+                  }`}
+                  style={{ color: currentTab === "description" ? undefined : "var(--text-secondary)" }}
+                >
+                  Product Description
+                </button>
+              )}
+            </div>
+
+            {/* Tab Body */}
+            <div className="p-4 sm:p-5">
+              {currentTab === "specs" && hasSpecs && (
+                <dl
+                  className="divide-y overflow-hidden rounded-xl border"
+                  style={{ borderColor: "var(--border-default)" }}
+                >
+                  {Object.entries(specs).map(([key, val], i) => (
+                    <div
+                      key={key}
+                      className="grid grid-cols-1 sm:grid-cols-[180px_1fr] gap-1 sm:gap-4 px-3.5 py-2 text-xs items-baseline"
+                      style={{
+                        background: i % 2 === 0 ? "var(--surface-primary)" : "var(--surface-secondary)",
+                      }}
+                    >
+                      <dt
+                        className="font-semibold uppercase shrink-0"
+                        style={{ color: "var(--text-tertiary)", fontSize: "0.7rem" }}
+                      >
+                        {key}
+                      </dt>
+                      <dd
+                        className="font-medium break-words"
+                        style={{ color: "var(--text-primary)" }}
+                      >
+                        {String(val)}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+
+              {currentTab === "description" && hasDesc && (
+                <div>
+                  <p
+                    className={`text-xs sm:text-sm leading-relaxed whitespace-pre-line ${
+                      descExpanded ? "" : "line-clamp-4"
+                    }`}
+                    style={{ color: "var(--text-secondary)" }}
+                  >
+                    {product.description}
+                  </p>
+                  {product.description.length > 240 && (
+                    <button
+                      type="button"
+                      onClick={() => setDescExpanded(!descExpanded)}
+                      className="mt-2 text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline"
+                    >
+                      {descExpanded ? "Show less ▲" : "Read more ▼"}
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          </section>
+        );
+      })()}
+
+      {/* Customer Reviews & Comments Section inside Product Detail Card */}
+      <section
+        className="mt-12 rounded-3xl p-6 sm:p-8 border shadow-sm"
+        style={{
+          background: "var(--surface-primary)",
+          borderColor: "var(--border-default)",
+        }}
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-6" style={{ borderColor: "var(--border-default)" }}>
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="text-xl">⭐</span>
+              <h2 className="text-xl font-extrabold" style={{ color: "var(--text-primary)" }}>
+                Ratings & Customer Reviews
+              </h2>
+            </div>
+            <p className="text-xs mt-1" style={{ color: "var(--text-secondary)" }}>
+              Verified customer experiences and ratings for {product.name}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <div className="text-right">
+              <div className="flex items-center gap-1 text-amber-500 font-extrabold text-xl">
+                <span>★</span>
+                <span>
+                  {reviews.length > 0
+                    ? (reviews.reduce((acc, r) => acc + r.rating, 0) / reviews.length).toFixed(1)
+                    : "5.0"}
+                </span>
+                <span className="text-xs text-slate-400 font-normal">/ 5.0</span>
+              </div>
+              <p className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
+                {reviews.length} {reviews.length === 1 ? "review" : "reviews"}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Write a Review / Comment Form */}
+        <form onSubmit={handleReviewSubmit} className="mt-6 rounded-2xl p-5 border" style={{ background: "var(--surface-secondary)", borderColor: "var(--border-default)" }}>
+          <h3 className="text-sm font-bold mb-3" style={{ color: "var(--text-primary)" }}>
+            Leave a Comment & Review
+          </h3>
+
+          {reviewSuccess && (
+            <div className="mb-4 rounded-xl p-3 text-xs font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+              {reviewSuccess}
+            </div>
+          )}
+
+          {reviewError && (
+            <div className="mb-4 rounded-xl p-3 text-xs font-semibold bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300">
+              {reviewError}
+            </div>
+          )}
+
+          {/* Star selector */}
+          <div className="flex items-center gap-3 mb-4">
+            <span className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
+              Your Rating:
+            </span>
+            <div className="flex items-center gap-1">
+              {[1, 2, 3, 4, 5].map((star) => (
+                <button
+                  key={star}
+                  type="button"
+                  onClick={() => setReviewRating(star)}
+                  className={`text-xl transition-transform hover:scale-125 ${
+                    star <= reviewRating ? "text-amber-500" : "text-slate-300 dark:text-slate-700"
+                  }`}
+                >
+                  ★
+                </button>
+              ))}
+              <span className="text-xs font-bold ml-2 text-amber-600 dark:text-amber-400">
+                {reviewRating} of 5 Stars
+              </span>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <input
+              type="text"
+              placeholder="Review title (e.g. Excellent battery life & great build quality)"
+              value={reviewTitle}
+              onChange={(e) => setReviewTitle(e.target.value)}
+              className="w-full rounded-xl border px-3.5 py-2.5 text-xs outline-none"
+              style={{
+                background: "var(--surface-primary)",
+                borderColor: "var(--border-default)",
+                color: "var(--text-primary)",
+              }}
+            />
+
+            <textarea
+              rows={3}
+              placeholder="Share your detailed feedback, performance review, or comments about this product..."
+              value={reviewComment}
+              onChange={(e) => setReviewComment(e.target.value)}
+              required
+              className="w-full rounded-xl border px-3.5 py-2.5 text-xs outline-none"
+              style={{
+                background: "var(--surface-primary)",
+                borderColor: "var(--border-default)",
+                color: "var(--text-primary)",
+              }}
+            />
+
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={submittingReview}
+                className="flex items-center gap-2 rounded-xl px-5 py-2.5 text-xs font-bold text-white shadow-md disabled:opacity-50 transition-all hover:shadow-lg active:scale-95"
+                style={{ background: "var(--brand-600)" }}
+              >
+                {submittingReview ? "Submitting..." : "Post Review / Comment"}
+              </button>
+            </div>
+          </div>
+        </form>
+
+        {/* List of customer reviews */}
+        <div className="mt-8 space-y-4">
+          {reviews.length === 0 ? (
+            <div className="p-8 text-center text-xs" style={{ color: "var(--text-secondary)" }}>
+              No customer reviews yet. Be the first to share your experience with this device!
+            </div>
+          ) : (
+            reviews.map((rev) => (
+              <div
+                key={rev.id}
+                className="p-4 rounded-2xl border"
+                style={{ background: "var(--surface-secondary)", borderColor: "var(--border-default)" }}
+              >
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <div className="flex items-center gap-2">
+                    <div className="h-7 w-7 rounded-full bg-indigo-600 text-white font-bold text-xs flex items-center justify-center">
+                      {rev.user_name?.[0]?.toUpperCase() || "U"}
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold" style={{ color: "var(--text-primary)" }}>
+                        {rev.user_name || "Verified Buyer"}
+                      </p>
+                      <div className="flex items-center gap-1 text-amber-500 text-xs">
+                        {"★".repeat(rev.rating)}
+                        {"☆".repeat(5 - rev.rating)}
+                      </div>
+                    </div>
+                  </div>
+
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 font-semibold">
+                    ✓ Verified Purchase
+                  </span>
+                </div>
+
+                {rev.title && (
+                  <h4 className="text-xs font-bold mt-2" style={{ color: "var(--text-primary)" }}>
+                    {rev.title}
+                  </h4>
+                )}
+
+                <p className="text-xs mt-1 leading-relaxed whitespace-pre-line" style={{ color: "var(--text-secondary)" }}>
+                  {rev.comment}
+                </p>
+
+                <p className="text-[10px] mt-2 opacity-60" style={{ color: "var(--text-tertiary)" }}>
+                  {new Date(rev.created_at).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" })}
+                </p>
+              </div>
+            ))
+          )}
+        </div>
+      </section>
+
+      {/* Daraz-style Recommended Products Section */}
       {recommendations.length > 0 && (
         <section className="mt-16 animate-fade-in-up">
-          <div className="mb-6 flex items-center justify-between">
-            <h2 className="text-xl font-extrabold" style={{ color: "var(--text-primary)" }}>
-              Recommended Pairings & Similar Tech
-            </h2>
+          <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b pb-4" style={{ borderColor: "var(--border-default)" }}>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-lg">✨</span>
+                <h2 className="text-xl font-extrabold tracking-tight" style={{ color: "var(--text-primary)" }}>
+                  People Also Viewed & Recommended Pairings
+                </h2>
+              </div>
+              <p className="text-xs mt-0.5" style={{ color: "var(--text-secondary)" }}>
+                Similar genuine gadgets and accessories frequently bought together on BuyIt
+              </p>
+            </div>
+            <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+              AI Smart Match
+            </span>
           </div>
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
             {recommendations.map((rec, i) => (
-              <a
+              <Link
                 key={rec.id}
-                href={rec.url}
-                target="_blank"
-                rel="noopener noreferrer"
+                href={`/products/${encodeURIComponent(rec.id)}?name=${encodeURIComponent(rec.title)}`}
                 onClick={() => logProductInteraction(rec.id, "view")}
                 className="group flex flex-col overflow-hidden rounded-2xl border transition-all duration-300 hover:-translate-y-1 hover:shadow-lg animate-fade-in-up"
                 style={{
                   borderColor: "var(--border-default)",
                   background: "var(--surface-primary)",
-                  animationDelay: `${i * 80}ms`,
+                  animationDelay: `${i * 60}ms`,
                 }}
               >
-                <div className="aspect-square overflow-hidden p-3" style={{ background: "var(--surface-tertiary)" }}>
+                {/* Product Thumbnail */}
+                <div className="aspect-square overflow-hidden p-4 relative" style={{ background: "var(--surface-tertiary)" }}>
                   {rec.thumbnail ? (
                     <img
                       src={rec.thumbnail}
@@ -407,26 +764,55 @@ export function ProductDetailClient({
                       loading="lazy"
                     />
                   ) : (
-                    <div className="flex h-full items-center justify-center text-xs" style={{ color: "var(--text-tertiary)" }}>
+                    <div className="flex h-full items-center justify-center text-xs font-medium" style={{ color: "var(--text-tertiary)" }}>
                       No Image
                     </div>
                   )}
+
+                  {rec.category && (
+                    <span className="absolute top-2 left-2 rounded-md bg-black/60 backdrop-blur-xs px-2 py-0.5 text-[10px] font-semibold text-white">
+                      {rec.category}
+                    </span>
+                  )}
                 </div>
-                <div className="flex flex-1 flex-col justify-between p-4">
-                  <h3 className="line-clamp-2 text-sm font-semibold group-hover:text-indigo-600" style={{ color: "var(--text-primary)" }}>
+
+                {/* Info Card */}
+                <div className="flex flex-1 flex-col justify-between p-3.5">
+                  <h3 className="line-clamp-2 text-xs sm:text-sm font-semibold group-hover:text-indigo-600 transition-colors" style={{ color: "var(--text-primary)" }}>
                     {rec.title}
                   </h3>
-                  <p
-                    className="mt-3 border-t pt-2 text-base font-extrabold"
-                    style={{ borderColor: "var(--border-default)", color: "var(--text-primary)" }}
-                  >
-                    {rec.price}
-                  </p>
+
+                  <div className="mt-3 pt-2 border-t flex items-center justify-between" style={{ borderColor: "var(--border-default)" }}>
+                    <p className="text-sm font-extrabold text-indigo-600 dark:text-indigo-400">
+                      {rec.price}
+                    </p>
+                    <span className="text-[11px] font-bold text-slate-400 group-hover:text-indigo-500">
+                      View →
+                    </span>
+                  </div>
                 </div>
-              </a>
+              </Link>
             ))}
           </div>
         </section>
+      )}
+
+      {/* Daraz-Style Checkout & Payment Modal */}
+      {selectedVariant && (
+        <CheckoutModal
+          isOpen={showBuyModal}
+          onClose={() => setShowBuyModal(false)}
+          items={[
+            {
+              variantId: selectedVariant.id,
+              productName: product.name,
+              variantSku: selectedVariant.sku,
+              quantity: 1,
+              unitPrice: Number(activePrice),
+              thumbnail: activeImageUrl,
+            },
+          ]}
+        />
       )}
     </div>
   );
