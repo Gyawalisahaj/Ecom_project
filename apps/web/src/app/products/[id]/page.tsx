@@ -1,22 +1,34 @@
 import { getProductById } from "@/lib/api";
 import { ProductDetailClient } from "@/components/ProductDetailClient";
+import { Navbar } from "@/components/Navbar";
+import { Footer } from "@/components/Footer";
 
 export default async function ProductDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ name?: string }>;
 }) {
   const { id } = await params;
-  const product = await getProductById(id);
+  const { name } = await searchParams;
+  let product = null;
+
+  try {
+    product = await getProductById(id, name);
+  } catch {
+    // SSR fallback to client-side fetch in ProductDetailClient
+  }
 
   return (
-    <main className="min-h-screen bg-zinc-50 py-10">
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-        <a href="/" className="mb-6 inline-block text-sm font-medium text-zinc-600 hover:text-zinc-900">
-          ← Back to Catalog
-        </a>
-        <ProductDetailClient product={product} />
-      </div>
-    </main>
+    <div className="flex min-h-screen flex-col">
+      <Navbar />
+      <main className="flex-1 py-8">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+          <ProductDetailClient productId={id} productName={name} product={product} />
+        </div>
+      </main>
+      <Footer />
+    </div>
   );
 }
