@@ -1,4 +1,3 @@
-
 import Link from "next/link";
 
 export interface CardItem {
@@ -11,56 +10,78 @@ export interface CardItem {
   specifications: Record<string, string>;
 }
 
-export function ProductCard({ item }: { item: CardItem }) {
-  const topSpecs = Object.entries(item.specifications || {}).slice(0, 3);
+function formatPrice(price: string | number): string {
+  return `NPR ${Number(price).toLocaleString("en-NP")}`;
+}
+
+export function ProductCard({ item, index = 0 }: { item: CardItem; index?: number }) {
+  const isNumericId = /^\d+$/.test(String(item.id));
+  const href = isNumericId
+    ? `/products/${item.id}`
+    : `/products/${encodeURIComponent(String(item.id))}?name=${encodeURIComponent(item.name)}`;
 
   return (
     <Link
-      href={`/products/${item.id}`}
-      className="group flex flex-col justify-between rounded-xl border border-zinc-200 bg-white p-4 shadow-sm transition hover:border-zinc-400 hover:shadow-md"
+      href={href}
+      className="group flex flex-col overflow-hidden rounded-2xl border transition-all duration-300 hover:-translate-y-1 hover:shadow-lg animate-fade-in-up"
+      style={{
+        borderColor: "var(--border-default)",
+        background: "var(--surface-primary)",
+        animationDelay: `${(index % 12) * 40}ms`,
+      }}
     >
-      <div>
-        <div className="relative mb-4 aspect-video w-full overflow-hidden rounded-lg bg-zinc-100">
-          {item.thumbnail ? (
-            <img
-              src={item.thumbnail}
-              alt={item.name}
-              className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-            />
-          ) : (
-            <div className="flex h-full items-center justify-center text-xs text-zinc-400">
-              No Image
-            </div>
-          )}
-        </div>
-
-        <div className="mb-1 flex items-center justify-between text-xs font-medium text-zinc-500">
-          <span>{item.brand}</span>
-          <span>{item.category}</span>
-        </div>
-
-        <h3 className="mb-2 line-clamp-2 text-base font-semibold text-zinc-900">
-          {item.name}
-        </h3>
-
-        {topSpecs.length > 0 && (
-          <div className="mb-4 flex flex-wrap gap-1.5">
-            {topSpecs.map(([key, value]) => (
-              <span
-                key={key}
-                className="rounded bg-zinc-100 px-2 py-0.5 text-xs text-zinc-700"
-              >
-                {key.toUpperCase()}: {value}
-              </span>
-            ))}
+      {/* Product Picture */}
+      <div
+        className="relative aspect-square w-full overflow-hidden"
+        style={{ background: "var(--surface-tertiary)" }}
+      >
+        {item.thumbnail ? (
+          <img
+            src={item.thumbnail}
+            alt={item.name}
+            className="h-full w-full object-contain p-4 transition-transform duration-300 group-hover:scale-105"
+            loading="lazy"
+          />
+        ) : (
+          <div className="flex h-full flex-col items-center justify-center gap-2">
+            <svg
+              className="h-10 w-10"
+              style={{ color: "var(--text-tertiary)" }}
+              fill="none"
+              viewBox="0 0 24 24"
+              strokeWidth={1}
+              stroke="currentColor"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909M3.75 21h16.5a1.5 1.5 0 0 0 1.5-1.5V5.25a1.5 1.5 0 0 0-1.5-1.5H3.75a1.5 1.5 0 0 0-1.5 1.5v14.25a1.5 1.5 0 0 0 1.5 1.5Z"
+              />
+            </svg>
+            <span className="text-xs" style={{ color: "var(--text-tertiary)" }}>
+              No image
+            </span>
           </div>
         )}
       </div>
 
-      <div className="border-t border-zinc-100 pt-3">
-        <p className="text-lg font-bold text-zinc-900">
-          NPR {Number(item.base_price).toLocaleString()}
-        </p>
+      {/* Product Title and Price ONLY */}
+      <div className="flex flex-1 flex-col justify-between p-4">
+        {/* Title */}
+        <h3
+          className="line-clamp-2 text-sm font-semibold leading-snug transition-colors group-hover:text-indigo-600"
+          style={{ color: "var(--text-primary)" }}
+          title={item.name}
+        >
+          {item.name}
+        </h3>
+
+        {/* Price */}
+        <div className="mt-3 pt-2">
+          <p className="text-base font-extrabold" style={{ color: "var(--text-primary)" }}>
+            {formatPrice(item.base_price)}
+          </p>
+        </div>
       </div>
     </Link>
   );
