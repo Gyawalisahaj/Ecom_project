@@ -27,6 +27,18 @@ export interface ProductImage {
   display_order: number;
 }
 
+export interface ProductReview {
+  id: number;
+  product: number;
+  user: number;
+  user_name: string;
+  rating: number;
+  title: string;
+  comment: string;
+  is_verified_purchase: boolean;
+  created_at: string;
+}
+
 export interface Product {
   id: number;
   name: string;
@@ -38,6 +50,9 @@ export interface Product {
   specifications: Record<string, string>;
   variants: ProductVariant[];
   images: ProductImage[];
+  reviews?: ProductReview[];
+  average_rating?: number;
+  review_count?: number;
   created_at: string;
 }
 
