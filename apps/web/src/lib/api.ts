@@ -1,8 +1,11 @@
 // apps/web/src/lib/api.ts
 import { PaginatedResponse, Product, SearchResponse } from "@/types/catalog";
 
-const CORE_API = process.env.NEXT_PUBLIC_CORE_API_URL || "http://127.0.0.1:8000/api/v1";
-const SEARCH_API = process.env.NEXT_PUBLIC_SEARCH_API_URL || "http://127.0.0.1:8001/api/v1";
+const RAW_CORE_API = process.env.NEXT_PUBLIC_CORE_API_URL || process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000";
+const CORE_API = RAW_CORE_API.endsWith("/api/v1") ? RAW_CORE_API : `${RAW_CORE_API.replace(/\/+$/, "")}/api/v1`;
+
+const RAW_SEARCH_API = process.env.NEXT_PUBLIC_SEARCH_API_URL || "http://127.0.0.1:8001";
+const SEARCH_API = RAW_SEARCH_API.endsWith("/api/v1") ? RAW_SEARCH_API : `${RAW_SEARCH_API.replace(/\/+$/, "")}/api/v1`;
 
 function getAuthHeaders(): HeadersInit {
   if (typeof window === "undefined") return { "Content-Type": "application/json" };
@@ -21,17 +24,67 @@ export async function getProducts(page = 1, pageSize = 24, category?: string): P
   return res.json();
 }
 
-export async function getProductById(id: string | number): Promise<Product> {
-  const res = await fetch(`${CORE_API}/catalog/products/${id}/`, { cache: "no-store" });
+export async function getProductById(id: string | number, name?: string): Promise<Product> {
+  const params = new URLSearchParams();
+  if (name) params.set("name", name);
+  const qs = params.toString() ? `?${params.toString()}` : "";
+  const res = await fetch(`${CORE_API}/catalog/products/${encodeURIComponent(String(id))}/${qs}`, { cache: "no-store" });
   if (!res.ok) throw new Error(`Product ${id} not found`);
   return res.json();
 }
 
-export async function searchProducts(query: string, limit = 12): Promise<SearchResponse> {
-  const params = new URLSearchParams({ q: query, limit: String(limit) });
-  const res = await fetch(`${SEARCH_API}/search/products/?${params.toString()}`);
-  if (!res.ok) throw new Error(`Search error: ${res.status}`);
+export async function getProductReviews(productId: string | number) {
+  const res = await fetch(`${CORE_API}/catalog/products/${productId}/reviews/`, { cache: "no-store" });
+  if (!res.ok) return [];
   return res.json();
+}
+
+export async function submitProductReview(
+  productId: string | number,
+  rating: number,
+  title: string,
+  comment: string
+) {
+  const res = await fetch(`${CORE_API}/catalog/products/${productId}/reviews/`, {
+    method: "POST",
+    headers: getAuthHeaders(),
+    body: JSON.stringify({ rating, title, comment }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => null);
+    throw new Error(err?.detail || err?.comment?.[0] || "Failed to submit review");
+  }
+  return res.json();
+}
+
+export async function searchProducts(query: string, limit = 12): Promise<SearchResponse> {
+  try {
+    const params = new URLSearchParams({ q: query, limit: String(limit) });
+    const res = await fetch(`${SEARCH_API}/search/products/?${params.toString()}`);
+    if (!res.ok) {
+      return {
+        query,
+        hits: [],
+        estimatedTotalHits: 0,
+        processingTimeMs: 0,
+      };
+    }
+    const data = await res.json();
+    return {
+      query: data.query || query,
+      hits: data.hits || [],
+      estimatedTotalHits: data.estimatedTotalHits || 0,
+      processingTimeMs: data.processingTimeMs || 0,
+    };
+  } catch (err) {
+    console.warn("Search API unavailable:", err);
+    return {
+      query,
+      hits: [],
+      estimatedTotalHits: 0,
+      processingTimeMs: 0,
+    };
+  }
 }
 
 // --- Identity & Auth ---
@@ -58,6 +111,8 @@ export async function registerUser(payload: {
   first_name?: string;
   last_name?: string;
   phone_number?: string;
+  is_seller?: boolean;
+  seller_agreed?: boolean;
 }) {
   const res = await fetch(`${CORE_API}/auth/register/`, {
     method: "POST",
@@ -73,6 +128,25 @@ export async function registerUser(payload: {
       throw new Error(messages || "Registration failed");
     }
     throw new Error("Registration failed");
+  }
+  return res.json();
+}
+
+export async function getCurrentUser() {
+  const res = await fetch(`${CORE_API}/auth/me/`, { headers: getAuthHeaders() });
+  if (!res.ok) throw new Error("Failed to fetch user profile");
+  return res.json();
+}
+
+export async function becomeSeller(sellerAgreed: boolean) {
+  const res = await fetch(`${CORE_API}/auth/become-seller/`, {
+    method: "POST",
+    headers: getAuthHeaders(),
+    body: JSON.stringify({ seller_agreed: sellerAgreed }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => null);
+    throw new Error(err?.error || "Failed to register as seller");
   }
   return res.json();
 }
@@ -94,21 +168,48 @@ export async function addToCart(variantId: number, quantity = 1) {
   return res.json();
 }
 
-export async function checkoutCart(shippingAddress: string, contactNumber: string) {
+export async function removeFromCart(itemId?: number, variantId?: number) {
+  const res = await fetch(`${CORE_API}/order/cart/`, {
+    method: "DELETE",
+    headers: getAuthHeaders(),
+    body: JSON.stringify({ item_id: itemId, variant_id: variantId }),
+  });
+  if (!res.ok) throw new Error("Failed to remove item from cart");
+  return res.json();
+}
+
+export async function checkoutCart(
+  shippingAddress: string,
+  contactNumber: string,
+  paymentMethod = "Cash on Delivery (COD)",
+  variantId?: number,
+  quantity = 1,
+  isOutsideValley = false
+) {
+  const payload: Record<string, any> = {
+    shipping_address: shippingAddress,
+    contact_number: contactNumber,
+    payment_method: paymentMethod,
+    is_outside_valley: isOutsideValley,
+  };
+  if (variantId) {
+    payload.variant_id = variantId;
+    payload.quantity = quantity;
+  }
+
   const res = await fetch(`${CORE_API}/order/checkout/`, {
     method: "POST",
     headers: getAuthHeaders(),
-    body: JSON.stringify({
-      shipping_address: shippingAddress,
-      contact_number: contactNumber,
-    }),
+    body: JSON.stringify(payload),
   });
-  if (!res.ok) throw new Error("Checkout failed");
+  if (!res.ok) {
+    const err = await res.json().catch(() => null);
+    throw new Error(err?.error || "Checkout failed");
+  }
   return res.json();
 }
 
 export async function uploadProductImageToR2(file: File): Promise<string> {
-  // 1. Request presigned POST payload from Django
   const presignRes = await fetch(`${CORE_API}/media/upload-url/`, {
     method: "POST",
     headers: getAuthHeaders(),
@@ -117,7 +218,6 @@ export async function uploadProductImageToR2(file: File): Promise<string> {
   if (!presignRes.ok) throw new Error("Not authorized to upload media");
   const { url, fields, public_url } = await presignRes.json();
 
-  // 2. Upload binary file directly from browser to Cloudflare R2
   const formData = new FormData();
   Object.entries(fields).forEach(([k, v]) => formData.append(k, v as string));
   formData.append("file", file);
@@ -163,7 +263,7 @@ export async function verifyKhaltiPayment(pidx: string) {
   if (!res.ok) throw new Error("Khalti verification failed");
   return res.json();
 }
-// append to apps/web/src/lib/api.ts
+
 export interface RecommendedProduct {
   id: string;
   title: string;
@@ -185,11 +285,15 @@ export async function getRecommendations(
   productIdOrTitle: string,
   limit = 4
 ): Promise<RecommendedProduct[]> {
-  const encoded = encodeURIComponent(productIdOrTitle);
-  const res = await fetch(`${SEARCH_API}/recommendations/${encoded}/?limit=${limit}`);
-  if (!res.ok) return [];
-  const data = await res.json();
-  return data.recommendations || [];
+  try {
+    const encoded = encodeURIComponent(productIdOrTitle);
+    const res = await fetch(`${SEARCH_API}/recommendations/${encoded}/?limit=${limit}`);
+    if (!res.ok) return [];
+    const data = await res.json();
+    return data.recommendations || [];
+  } catch {
+    return [];
+  }
 }
 
 export async function logProductInteraction(
