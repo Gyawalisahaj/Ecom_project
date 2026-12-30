@@ -43,7 +43,7 @@ class KhaltiInitiateView(APIView):
             "Content-Type": "application/json",
         }
 
-        resp = requests.post(f"{settings.KHALTI_BASE_URL}/epayment/initiate/", json=payload, headers=headers, timeout=15)
+        resp = requests.post(f"{settings.KHALTI_API_BASE_URL}/epayment/initiate/", json=payload, headers=headers, timeout=15)
         data = resp.json()
 
         if resp.status_code != 200 or "pidx" not in data:
@@ -80,7 +80,7 @@ class KhaltiVerifyView(APIView):
             "Content-Type": "application/json",
         }
 
-        resp = requests.post(f"{settings.KHALTI_BASE_URL}/epayment/lookup/", json={"pidx": pidx}, headers=headers, timeout=15)
+        resp = requests.post(f"{settings.KHALTI_API_BASE_URL}/epayment/lookup/", json={"pidx": pidx}, headers=headers, timeout=15)
         data = resp.json()
         tx.raw_response = data
 

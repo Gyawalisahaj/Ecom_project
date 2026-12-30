@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 from datetime import timedelta
 
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 # Since settings is inside core/settings/base.py, we go up 3 levels to reach apps/core/
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
@@ -134,7 +135,11 @@ R2_SECRET_ACCESS_KEY = os.getenv('R2_SECRET_ACCESS_KEY', '')
 R2_BUCKET_NAME = os.getenv('R2_BUCKET_NAME', 'buyit-media')
 R2_PUBLIC_URL = os.getenv('R2_PUBLIC_URL', '')
 
-# Khalti Payment Gateway Configuration
-KHALTI_SECRET_KEY = os.getenv('KHALTI_SECRET_KEY', 'your-test-secret-key')
-KHALTI_BASE_URL = os.getenv('KHALTI_BASE_URL', 'https://a.khalti.com/api/v2')
+# Frontend Configuration
 FRONTEND_BASE_URL = os.getenv('FRONTEND_BASE_URL', 'http://localhost:3000')
+
+# Khalti Configuration
+KHALTI_API_BASE_URL = os.getenv("KHALTI_API_BASE_URL", "https://dev.khalti.com/api/v2").rstrip("/")
+KHALTI_SECRET_KEY = os.getenv("KHALTI_SECRET_KEY", "")
+KHALTI_RETURN_URL = os.getenv("KHALTI_RETURN_URL", "http://localhost:3000/payment/verify")
+KHALTI_WEBSITE_URL = os.getenv("KHALTI_WEBSITE_URL", "http://localhost:3000")
